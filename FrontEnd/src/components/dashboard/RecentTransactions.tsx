@@ -50,6 +50,13 @@ export function RecentTransactions() {
                 </tr>
               )
             })}
+            {transactions.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                  Belum ada transaksi tercatat.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

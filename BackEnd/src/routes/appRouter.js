@@ -12,9 +12,9 @@ router.get('/', (_, res) => {
   res.send('Hello World!')
 })
 
-router.use('/transaction', transactionRouter)
-router.use('/account', accountRouter)
-router.use('/category', categoryRouter)
+router.use('/transaction', authenticateToken, transactionRouter)
+router.use('/account', authenticateToken, accountRouter)
+router.use('/category', authenticateToken, categoryRouter)
 router.use('/system', systemSettingRouter)
 router.use('/preset', presetTransactionRouter)
 router.use('/summary', summaryRouter)

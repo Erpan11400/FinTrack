@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowUp, CircleCheck, Scale, TriangleAlert, Vault } from 'lucide-react'
 import { StatCard } from '../components/dashboard/StatCard'
@@ -6,14 +7,38 @@ import { CashflowChart } from '../components/dashboard/CashflowChart'
 import { AssetDonut } from '../components/dashboard/AssetDonut'
 import { RecentTransactions } from '../components/dashboard/RecentTransactions'
 import { useFinance } from '../hooks/useFinance'
-import { calculateTotals } from '../lib/finance'
+import { fetchDashboardSummary, type DashboardSummaryResponse } from '../actions/Summary'
 import { formatRp } from '../lib/utils'
 
 export default function DashboardPage() {
-  const { transactions, accounts, balances } = useFinance()
-  const { inflow, outflow, net } = calculateTotals(transactions)
-  const deficit = net < 0
-  const totalAssets = accounts.filter((a) => a.active).reduce((s, a) => s + (balances[a.id] || 0), 0)
+  const { transactions } = useFinance()
+  const [summary, setSummary] = useState<DashboardSummaryResponse | null>(null)
+
+  useEffect(() => {
+    let ignore = false
+    fetchDashboardSummary()
+      .then((data) => {
+        if (!ignore && data) {
+          setSummary(data)
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to fetch dashboard summary:', err)
+      })
+
+    return () => {
+      ignore = true
+    }
+  }, [transactions])
+
+  const totals = summary?.totals ?? {
+    inflow: 0,
+    outflow: 0,
+    net: 0,
+    is_deficit: false,
+    total_assets: 0,
+  }
+  const deficit = totals.is_deficit
 
   return (
     <div className="space-y-6">
@@ -49,7 +74,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Total Pemasukan"
-          value={formatRp(inflow)}
+          value={formatRp(totals.inflow)}
           icon={ArrowDown}
           iconClass="bg-emerald-500/10 text-emerald-400"
           valueClass="text-emerald-400"
@@ -57,7 +82,7 @@ export default function DashboardPage() {
         />
         <StatCard
           title="Total Pengeluaran"
-          value={formatRp(outflow)}
+          value={formatRp(totals.outflow)}
           icon={ArrowUp}
           iconClass="bg-rose-500/10 text-rose-400"
           valueClass="text-rose-400"
@@ -65,7 +90,7 @@ export default function DashboardPage() {
         />
         <StatCard
           title="Net Cash Flow"
-          value={formatRp(net)}
+          value={formatRp(totals.net)}
           icon={Scale}
           iconClass="bg-brand-500/10 text-brand-400"
           valueClass={deficit ? 'text-rose-400' : 'text-emerald-400'}
@@ -83,7 +108,7 @@ export default function DashboardPage() {
         />
         <StatCard
           title="Total Kekayaan (Aset)"
-          value={formatRp(totalAssets)}
+          value={formatRp(totals.total_assets)}
           icon={Vault}
           iconClass="bg-indigo-500/10 text-indigo-400"
           valueClass="text-indigo-300"
@@ -95,11 +120,10 @@ export default function DashboardPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <CashflowChart />
-        <AssetDonut />
+        <AssetDonut items={summary?.asset_composition} />
       </div>
 
       <RecentTransactions />
     </div>
   )
 }
-

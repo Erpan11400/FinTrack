@@ -5,12 +5,13 @@ import {
   updateAccountByIdHandler,
   changeStatusAccountHandler,
 } from './accountController.js';
+import authenticateToken from '../../middlewares/authentication.js';
 
 const router = Router();
 
-router.get('/', getAllAccountHandler);
-router.post('/', createAccountHandler);
-router.put('/:id', updateAccountByIdHandler);
-router.patch('/:id', changeStatusAccountHandler);
+router.get('/', authenticateToken, getAllAccountHandler);
+router.post('/', authenticateToken, createAccountHandler);
+router.put('/:id', authenticateToken, updateAccountByIdHandler);
+router.patch('/:id', authenticateToken, changeStatusAccountHandler);
 
 export default router;

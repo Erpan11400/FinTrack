@@ -1,26 +1,107 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { FinanceData, Preset, Transaction } from '../types'
+import type { Account, Category, FinanceData, Preset } from '../types'
 import { FinanceContext, type FinanceContextValue } from './FinanceContext'
 import { clearFinanceData, loadFinanceData, saveFinanceData } from '../lib/storage'
 import { createDefaultData } from '../lib/defaults'
 import { calculateAccountBalances } from '../lib/finance'
 import { todayStr } from '../lib/utils'
+import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
+import {
+  createAccountApi,
+  createCategoryApi,
+  createPresetApi,
+  deletePresetApi,
+  fetchAccounts,
+  fetchCategories,
+  fetchPresets,
+  toggleAccountStatusApi,
+  toggleCategoryStatusApi,
+  updateAccountApi,
+  updateCategoryApi,
+  updatePresetApi,
+} from '../actions/Master'
+import {
+  createTransactionApi,
+  deleteTransactionApi,
+  fetchRecentTransactions,
+  runPresetTransactionApi,
+  updateTransactionApi,
+} from '../actions/Transaction'
 
 let idCounter = 0
 const uid = (prefix: string) => `${prefix}-${Date.now()}-${idCounter++}`
 
-function randomColor() {
-  return '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0')
-}
-
 export function FinanceProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<FinanceData>(() => loadFinanceData())
+  const [data, setData] = useState<FinanceData>(() => ({
+    ...loadFinanceData(),
+    accounts: [],
+    categories: [],
+    presets: [],
+  }))
+  const { isAuthenticated } = useAuth()
   const { toast } = useToast()
 
   useEffect(() => {
     saveFinanceData(data)
   }, [data])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+
+    let isMounted = true
+
+    const loadData = async () => {
+      let loadedAccounts: Account[] = []
+      let loadedCategories: Category[] = []
+
+      try {
+        loadedAccounts = await fetchAccounts()
+        if (isMounted) {
+          setData((d) => ({ ...d, accounts: loadedAccounts }))
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal memuat data akun dari backend'
+        toast(msg, 'error')
+      }
+
+      try {
+        loadedCategories = await fetchCategories()
+        if (isMounted) {
+          setData((d) => ({ ...d, categories: loadedCategories }))
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal memuat data kategori dari backend'
+        toast(msg, 'error')
+      }
+
+      try {
+        const presets = await fetchPresets(loadedAccounts, loadedCategories)
+        if (isMounted) {
+          setData((d) => ({ ...d, presets }))
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal memuat data preset transaksi dari backend'
+        toast(msg, 'error')
+      }
+
+      try {
+        const recentTxs = await fetchRecentTransactions(loadedAccounts, loadedCategories)
+        if (isMounted) {
+          setData((d) => ({ ...d, transactions: recentTxs }))
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal memuat data transaksi dari backend'
+        toast(msg, 'error')
+      }
+    }
+
+    loadData()
+
+    return () => {
+      isMounted = false
+    }
+  }, [isAuthenticated, toast])
 
   const balances = useMemo(
     () => calculateAccountBalances(data.accounts, data.transactions),
@@ -28,33 +109,25 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   )
 
   const addTransaction = useCallback<FinanceContextValue['addTransaction']>(
-    (tx, saveAsPreset) => {
-      const newTx: Transaction = { ...tx, id: uid('tx') }
-      setData((d) => ({
-        ...d,
-        transactions: [newTx, ...d.transactions],
-        presets: saveAsPreset
-          ? [
-              ...d.presets,
-              {
-                id: uid('p'),
-                name: newTx.description,
-                label: newTx.description,
-                amount: newTx.amount,
-                accountId: newTx.accountId,
-                toAccountId: newTx.toAccountId ?? undefined,
-                categoryId: newTx.categoryId ?? undefined,
-                fee: newTx.fee,
-                type: newTx.type,
-                description: newTx.description,
-                icon: 'star',
-              },
-            ]
-          : d.presets,
-      }))
-      toast('Transaksi Berhasil Disimpan!', 'success')
+    async (tx, saveAsPreset) => {
+      try {
+        const res = await createTransactionApi(tx, saveAsPreset)
+        const [freshTxs, freshPresets] = await Promise.all([
+          fetchRecentTransactions(data.accounts, data.categories),
+          saveAsPreset ? fetchPresets(data.accounts, data.categories) : Promise.resolve(data.presets),
+        ])
+        setData((d) => ({
+          ...d,
+          transactions: freshTxs,
+          presets: freshPresets,
+        }))
+        toast(res.message || 'Transaksi Berhasil Disimpan!', 'success')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal menyimpan transaksi'
+        toast(msg, 'error')
+      }
     },
-    [toast],
+    [data.accounts, data.categories, data.presets, toast],
   )
 
   const addTransactions = useCallback<FinanceContextValue['addTransactions']>((txs) => {
@@ -65,133 +138,231 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateTransaction = useCallback<FinanceContextValue['updateTransaction']>(
-    (tx) => {
-      setData((d) => ({
-        ...d,
-        transactions: d.transactions.map((t) => (t.id === tx.id ? tx : t)),
-      }))
-      toast('Transaksi Berhasil Diperbarui!', 'success')
-    },
-    [toast],
-  )
-
-  const deleteTransaction = useCallback(
-    (id: string) => {
-      setData((d) => ({ ...d, transactions: d.transactions.filter((t) => t.id !== id) }))
-      toast('Transaksi Berhasil Dihapus', 'info')
-    },
-    [toast],
-  )
-
-  const runPreset = useCallback(
-    (p: Preset) => {
-      const newTx: Transaction = {
-        id: uid('tx'),
-        date: todayStr(),
-        type: p.type,
-        amount: p.amount,
-        accountId: p.accountId,
-        toAccountId: p.toAccountId ?? null,
-        fee: p.fee || 0,
-        categoryId: p.type === 'transfer' ? null : (p.categoryId ?? null),
-        description: p.description || p.name || p.label || '[Quick Preset]',
+    async (tx) => {
+      try {
+        const res = await updateTransactionApi(tx.id, tx)
+        const freshTxs = await fetchRecentTransactions(data.accounts, data.categories)
+        setData((d) => ({ ...d, transactions: freshTxs }))
+        toast(res.message || 'Transaksi Berhasil Diperbarui!', 'success')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal memperbarui transaksi'
+        toast(msg, 'error')
       }
-      setData((d) => ({ ...d, transactions: [newTx, ...d.transactions] }))
-      toast(`Preset "${p.name || p.label}" Berhasil Dieksekusi!`, 'success')
     },
-    [toast],
+    [data.accounts, data.categories, toast],
+  )
+
+  const deleteTransaction = useCallback<FinanceContextValue['deleteTransaction']>(
+    async (id: string) => {
+      try {
+        const res = await deleteTransactionApi(id)
+        const freshTxs = await fetchRecentTransactions(data.accounts, data.categories)
+        setData((d) => ({ ...d, transactions: freshTxs }))
+        toast((res as { message?: string }).message || 'Transaksi Berhasil Dihapus', 'info')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal menghapus transaksi'
+        toast(msg, 'error')
+      }
+    },
+    [data.accounts, data.categories, toast],
+  )
+
+  const runPreset = useCallback<FinanceContextValue['runPreset']>(
+    async (p: Preset) => {
+      try {
+        const res = await runPresetTransactionApi(p.id)
+        const freshTxs = await fetchRecentTransactions(data.accounts, data.categories)
+        setData((d) => ({ ...d, transactions: freshTxs }))
+        toast(res.message || `Preset "${p.name || p.label}" Berhasil Dieksekusi!`, 'success')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal mengeksekusi preset'
+        toast(msg, 'error')
+      }
+    },
+    [data.accounts, data.categories, toast],
   )
 
   const addPreset = useCallback<FinanceContextValue['addPreset']>(
-    (preset) => {
-      setData((d) => ({
-        ...d,
-        presets: [
-          ...d.presets,
-          {
-            ...preset,
-            id: uid('p'),
-            name: preset.name || preset.label || '',
-            label: preset.label || preset.name || '',
-            icon: preset.icon || 'zap',
-          },
-        ],
-      }))
-      toast('Preset Transaksi Berhasil Ditambahkan', 'success')
+    async (preset) => {
+      try {
+        const res = await createPresetApi(preset)
+        const freshPresets = await fetchPresets(data.accounts, data.categories)
+        setData((d) => ({ ...d, presets: freshPresets }))
+        toast((res as { message?: string }).message || 'Preset transaksi berhasil ditambahkan', 'success')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal menambahkan preset transaksi'
+        toast(msg, 'error')
+      }
     },
-    [toast],
+    [data.accounts, data.categories, toast],
   )
 
   const updatePreset = useCallback<FinanceContextValue['updatePreset']>(
-    (preset) => {
-      setData((d) => ({
-        ...d,
-        presets: d.presets.map((p) =>
-          p.id === preset.id
-            ? {
-                ...preset,
-                name: preset.name || preset.label || '',
-                label: preset.label || preset.name || '',
-                icon: preset.icon || p.icon || 'zap',
-              }
-            : p
-        ),
-      }))
-      toast('Preset Transaksi Berhasil Diperbarui', 'success')
+    async (preset) => {
+      try {
+        const res = await updatePresetApi(preset.id, preset)
+        const freshPresets = await fetchPresets(data.accounts, data.categories)
+        setData((d) => ({ ...d, presets: freshPresets }))
+        toast((res as { message?: string }).message || 'Preset transaksi berhasil diperbarui', 'success')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal memperbarui preset transaksi'
+        toast(msg, 'error')
+      }
     },
-    [toast],
+    [data.accounts, data.categories, toast],
   )
 
   const deletePreset = useCallback<FinanceContextValue['deletePreset']>(
-    (id) => {
-      setData((d) => ({
-        ...d,
-        presets: d.presets.filter((p) => p.id !== id),
-      }))
-      toast('Preset Transaksi Berhasil Dihapus', 'info')
+    async (id) => {
+      try {
+        const res = await deletePresetApi(id)
+        const freshPresets = await fetchPresets(data.accounts, data.categories)
+        setData((d) => ({ ...d, presets: freshPresets }))
+        toast((res as { message?: string }).message || 'Preset transaksi berhasil dihapus', 'info')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal menghapus preset transaksi'
+        toast(msg, 'error')
+      }
     },
-    [toast],
+    [data.accounts, data.categories, toast],
   )
 
   const addCategory = useCallback<FinanceContextValue['addCategory']>(
-    (c) => {
-      setData((d) => ({
-        ...d,
-        categories: [...d.categories, { ...c, id: uid('cat'), color: c.color || randomColor(), active: c.active !== false }],
-      }))
-      toast('Kategori Master Berhasil Ditambahkan', 'success')
+    async (c) => {
+      try {
+        const res = await createCategoryApi(c)
+        const freshCategories = await fetchCategories()
+        setData((d) => ({ ...d, categories: freshCategories }))
+        toast(res.message || 'Kategori berhasil ditambahkan', 'success')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal menambahkan kategori'
+        toast(msg, 'error')
+      }
     },
     [toast],
   )
 
   const updateCategory = useCallback<FinanceContextValue['updateCategory']>(
-    (c) => {
-      setData((d) => ({
-        ...d,
-        categories: d.categories.map((cat) => (cat.id === c.id ? c : cat)),
-      }))
-      toast('Kategori Berhasil Diperbarui!', 'success')
+    async (c) => {
+      try {
+        const existing = data.categories.find((cat) => cat.id === c.id)
+        const isOnlyStatusChange =
+          existing &&
+          existing.active !== c.active &&
+          existing.name === c.name &&
+          existing.type === c.type &&
+          existing.color === c.color
+
+        if (isOnlyStatusChange) {
+          const res = await toggleCategoryStatusApi(c.id, c.active)
+          setData((d) => ({
+            ...d,
+            categories: d.categories.map((cat) => (cat.id === c.id ? { ...cat, active: c.active } : cat)),
+          }))
+          const action = c.active ? 'diaktifkan' : 'dinonaktifkan'
+          toast(res.message || `Kategori ${c.name} berhasil ${action}`, 'success')
+        } else {
+          const res = await updateCategoryApi(c.id, c)
+          const freshCategories = await fetchCategories()
+          setData((d) => ({ ...d, categories: freshCategories }))
+          toast(res.message || 'Kategori berhasil diperbarui!', 'success')
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal memperbarui kategori'
+        toast(msg, 'error')
+      }
     },
-    [toast],
+    [data.categories, toast],
+  )
+
+  const toggleCategoryStatus = useCallback(
+    async (id: string, isActive: boolean) => {
+      try {
+        const existing = data.categories.find((cat) => cat.id === id)
+        const res = await toggleCategoryStatusApi(id, isActive)
+        setData((d) => ({
+          ...d,
+          categories: d.categories.map((cat) => (cat.id === id ? { ...cat, active: isActive } : cat)),
+        }))
+        const name = existing?.name ?? 'Kategori'
+        const action = isActive ? 'diaktifkan' : 'dinonaktifkan'
+        toast(res.message || `Kategori ${name} berhasil ${action}`, 'success')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal mengubah status kategori'
+        toast(msg, 'error')
+      }
+    },
+    [data.categories, toast],
   )
 
   const addAccount = useCallback<FinanceContextValue['addAccount']>(
-    (a) => {
-      setData((d) => ({ ...d, accounts: [...d.accounts, { ...a, id: uid('acc'), color: a.color || randomColor() }] }))
-      toast('Akun Storage Berhasil Ditambahkan', 'success')
+    async (a) => {
+      try {
+        const res = await createAccountApi(a)
+        const freshAccounts = await fetchAccounts()
+        setData((d) => ({ ...d, accounts: freshAccounts }))
+        toast(res.message || 'Akun berhasil ditambahkan', 'success')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal menambahkan akun'
+        toast(msg, 'error')
+      }
     },
     [toast],
   )
 
   const updateAccount = useCallback<FinanceContextValue['updateAccount']>(
-    (a) => {
-      setData((d) => ({
-        ...d,
-        accounts: d.accounts.map((acc) => (acc.id === a.id ? a : acc)),
-      }))
-      toast('Akun Berhasil Diperbarui!', 'success')
+    async (a) => {
+      try {
+        const existing = data.accounts.find((acc) => acc.id === a.id)
+        const isOnlyStatusChange =
+          existing &&
+          existing.active !== a.active &&
+          existing.name === a.name &&
+          existing.type === a.type &&
+          existing.initialBalance === a.initialBalance &&
+          existing.color === a.color &&
+          existing.icon === a.icon
+
+        if (isOnlyStatusChange) {
+          const res = await toggleAccountStatusApi(a.id, a.active)
+          setData((d) => ({
+            ...d,
+            accounts: d.accounts.map((acc) => (acc.id === a.id ? { ...acc, active: a.active } : acc)),
+          }))
+          const action = a.active ? 'diaktifkan' : 'dinonaktifkan'
+          toast(res.message || `Akun ${a.name} berhasil ${action}`, 'success')
+        } else {
+          const res = await updateAccountApi(a.id, a)
+          const freshAccounts = await fetchAccounts()
+          setData((d) => ({ ...d, accounts: freshAccounts }))
+          toast(res.message || 'Akun berhasil diperbarui!', 'success')
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal memperbarui akun'
+        toast(msg, 'error')
+      }
     },
-    [toast],
+    [data.accounts, toast],
+  )
+
+  const toggleAccountStatus = useCallback(
+    async (id: string, isActive: boolean) => {
+      try {
+        const existing = data.accounts.find((acc) => acc.id === id)
+        const res = await toggleAccountStatusApi(id, isActive)
+        setData((d) => ({
+          ...d,
+          accounts: d.accounts.map((acc) => (acc.id === id ? { ...acc, active: isActive } : acc)),
+        }))
+        const name = existing?.name ?? 'Akun'
+        const action = isActive ? 'diaktifkan' : 'dinonaktifkan'
+        toast(res.message || `Akun ${name} berhasil ${action}`, 'success')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal mengubah status akun'
+        toast(msg, 'error')
+      }
+    },
+    [data.accounts, toast],
   )
 
   const exportJSON = useCallback(() => {
@@ -207,9 +378,28 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     toast('File Cadangan JSON Berhasil Di-download', 'success')
   }, [data, toast])
 
-  const resetToDemo = useCallback(() => {
+  const resetToDemo = useCallback(async () => {
     clearFinanceData()
     setData(createDefaultData())
+    try {
+      const [freshAccounts, freshCategories] = await Promise.all([
+        fetchAccounts(),
+        fetchCategories(),
+      ])
+      const [freshPresets, freshTxs] = await Promise.all([
+        fetchPresets(freshAccounts, freshCategories),
+        fetchRecentTransactions(freshAccounts, freshCategories),
+      ])
+      setData((d) => ({
+        ...d,
+        accounts: freshAccounts,
+        categories: freshCategories,
+        presets: freshPresets,
+        transactions: freshTxs,
+      }))
+    } catch {
+      // ignore
+    }
     toast('Aplikasi berhasil di-reset ke data awal demo', 'info')
   }, [toast])
 
@@ -226,8 +416,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     deletePreset,
     addCategory,
     updateCategory,
+    toggleCategoryStatus,
     addAccount,
     updateAccount,
+    toggleAccountStatus,
     exportJSON,
     resetToDemo,
   }

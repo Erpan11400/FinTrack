@@ -61,7 +61,7 @@ function TransactionForm({
 
   const result = nominal.trim() ? evaluateMathExpression(nominal) : null
 
-  function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     const res = evaluateMathExpression(nominal)
     if (!res.valid) {
@@ -77,6 +77,7 @@ function TransactionForm({
       date,
       type,
       amount: res.value,
+      rawExpression: nominal.trim(),
       accountId: isTransfer ? fromId : accountId,
       toAccountId: isTransfer ? toId : null,
       fee: isTransfer ? parseInt(fee) || 0 : 0,
@@ -85,12 +86,12 @@ function TransactionForm({
     }
 
     if (isEdit && transaction) {
-      updateTransaction({
+      await updateTransaction({
         ...txData,
         id: transaction.id,
       })
     } else {
-      addTransaction(txData, savePreset)
+      await addTransaction(txData, savePreset)
     }
     onClose()
   }

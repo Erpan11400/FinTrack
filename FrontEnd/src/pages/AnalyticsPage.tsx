@@ -1,34 +1,74 @@
+import { useEffect, useState } from 'react'
 import { Bar } from 'react-chartjs-2'
 import { Calendar, Crown, Flame, PiggyBank } from 'lucide-react'
 import '../lib/chart'
 import { useFinance } from '../hooks/useFinance'
-import { buildCategoryBreakdown, calculateTotals, findPeakSpendingDay } from '../lib/finance'
-import { formatRp, todayStr } from '../lib/utils'
+import { fetchAnalyticsSummary, type AnalyticsSummaryResponse } from '../actions/Summary'
+import { formatRp } from '../lib/utils'
 
 export default function AnalyticsPage() {
-  const { transactions, categories } = useFinance()
+  const { transactions } = useFinance()
+  const [data, setData] = useState<AnalyticsSummaryResponse | null>(null)
 
-  const currentMonthPrefix = todayStr().slice(0, 7)
   const currentMonthLabel = new Date().toLocaleDateString('id-ID', {
     month: 'long',
     year: 'numeric',
   })
 
-  const monthlyTransactions = transactions.filter((t) => t.date.startsWith(currentMonthPrefix))
+  useEffect(() => {
+    let ignore = false
+    fetchAnalyticsSummary()
+      .then((res) => {
+        if (!ignore && res) {
+          setData(res)
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to fetch analytics summary:', err)
+      })
 
-  const breakdown = buildCategoryBreakdown(monthlyTransactions, categories)
-  const top5 = breakdown.slice(0, 5)
-  const { inflow, net } = calculateTotals(monthlyTransactions)
-  const savingsRate = inflow > 0 ? (net / inflow) * 100 : 0
-  const peak = findPeakSpendingDay(monthlyTransactions)
-  const peakLabel = peak
-    ? `${new Date(peak.date + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' })} · ${formatRp(peak.amount)}`
-    : '-'
+    return () => {
+      ignore = true
+    }
+  }, [transactions])
+
+  const peak = data?.insights.peak_spending_day
+  const peakLabel = peak ? `${peak.label} · ${formatRp(peak.amount)}` : '-'
+
+  const dominant = data?.insights.dominant_category
+  const dominantName = dominant?.name ?? '-'
+
+  const savingsRate = data?.insights.savings_rate.percentage ?? 0
+  const isPositiveSavings = data?.insights.savings_rate.is_positive ?? true
+
+  const top5 = data?.top_categories ?? []
+  const breakdown = data?.category_breakdown ?? []
 
   const insights = [
-    { icon: Flame, tone: 'amber', title: 'Hari Pengeluaran Tertinggi', value: peakLabel, desc: 'Hari dengan lonjakan konsumsi terbesar bulan ini', valueClass: 'text-white' },
-    { icon: Crown, tone: 'rose', title: 'Kategori Dominan', value: breakdown[0]?.name ?? '-', desc: 'Menyerap porsi anggaran terbanyak bulan ini', valueClass: 'text-rose-300' },
-    { icon: PiggyBank, tone: 'emerald', title: 'Rasio Tabungan / Surplus', value: `${savingsRate.toFixed(1)}%`, desc: 'Persentase net cash flow dari pemasukan bulan ini', valueClass: savingsRate >= 0 ? 'text-emerald-400' : 'text-rose-400' },
+    {
+      icon: Flame,
+      tone: 'amber',
+      title: 'Hari Pengeluaran Tertinggi',
+      value: peakLabel,
+      desc: 'Hari dengan lonjakan konsumsi terbesar',
+      valueClass: 'text-white',
+    },
+    {
+      icon: Crown,
+      tone: 'rose',
+      title: 'Kategori Dominan',
+      value: dominantName,
+      desc: 'Menyerap porsi anggaran terbanyak',
+      valueClass: 'text-rose-300',
+    },
+    {
+      icon: PiggyBank,
+      tone: 'emerald',
+      title: 'Rasio Tabungan / Surplus',
+      value: `${savingsRate.toFixed(1)}%`,
+      desc: 'Persentase net cash flow dari pemasukan',
+      valueClass: isPositiveSavings ? 'text-emerald-400' : 'text-rose-400',
+    },
   ] as const
 
   const tones = {
@@ -43,12 +83,12 @@ export default function AnalyticsPage() {
         <div>
           <h2 className="text-xl font-bold text-white">Analisis Tren & Pola Konsumsi</h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Identifikasi kategori pengeluaran terbesar dan kebiasaan finansial — analisis ini berlaku khusus untuk satu bulan yang sedang berjalan
+            Identifikasi kategori pengeluaran terbesar dan kebiasaan finansial
           </p>
         </div>
         <div className="inline-flex items-center gap-2 self-start rounded-xl border border-brand-500/30 bg-brand-500/10 px-3 py-1.5 text-xs font-medium text-brand-300 sm:self-auto">
           <Calendar className="size-3.5 text-brand-400" />
-          <span>Bulan Berjalan: <strong className="font-semibold text-white">{currentMonthLabel}</strong></span>
+          <span>Periode Data: <strong className="font-semibold text-white">{currentMonthLabel}</strong></span>
         </div>
       </div>
 
@@ -74,7 +114,14 @@ export default function AnalyticsPage() {
             <Bar
               data={{
                 labels: top5.map((c) => c.name),
-                datasets: [{ label: 'Pengeluaran (Rp)', data: top5.map((c) => c.amount), backgroundColor: top5.map((c) => c.color), borderRadius: 6 }],
+                datasets: [
+                  {
+                    label: 'Pengeluaran (Rp)',
+                    data: top5.map((c) => c.amount),
+                    backgroundColor: top5.map((c) => c.color || '#6366f1'),
+                    borderRadius: 6,
+                  },
+                ],
               }}
               options={{
                 indexAxis: 'y',
@@ -101,15 +148,14 @@ export default function AnalyticsPage() {
                 </div>
                 <div className="text-right">
                   <span className="font-mono font-bold text-white">{formatRp(c.amount)}</span>
-                  <span className="block text-xs text-slate-500">{c.percent}% dari total pengeluaran</span>
+                  <span className="block text-xs text-slate-500">{c.percentage}% dari total pengeluaran</span>
                 </div>
               </div>
             ))}
-            {breakdown.length === 0 && <p className="text-xs text-slate-500">Belum ada data pengeluaran pada bulan berjalan ini.</p>}
+            {breakdown.length === 0 && <p className="text-xs text-slate-500">Belum ada data pengeluaran.</p>}
           </div>
         </div>
       </div>
     </div>
   )
 }
-

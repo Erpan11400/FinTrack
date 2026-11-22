@@ -7,14 +7,15 @@ import {
   deleteTransactionHandler,
   getTransactionByAccountIdHandler,
 } from './transactionController.js';
+import authenticateToken from '../../middlewares/authentication.js';
 
 const router = Router();
 
-router.get('/', getAllTransactionHandler)
-router.get('/account/:id', getTransactionByAccountIdHandler);
-router.post('/', createTransactionHandler);
-router.post('/preset/:id', createTransactionFromPresetHandler);
-router.put('/:id', updateTransactionHandler);
-router.delete('/:id', deleteTransactionHandler);
+router.get('/', authenticateToken, getAllTransactionHandler);
+router.get('/account/:id', authenticateToken, getTransactionByAccountIdHandler);
+router.post('/', authenticateToken, createTransactionHandler);
+router.post('/preset/:id', authenticateToken, createTransactionFromPresetHandler);
+router.put('/:id', authenticateToken, updateTransactionHandler);
+router.delete('/:id', authenticateToken, deleteTransactionHandler);
 
 export default router;

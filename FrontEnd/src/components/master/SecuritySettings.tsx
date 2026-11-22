@@ -5,7 +5,6 @@ import {
   Timer,
   Eye,
   EyeOff,
-  RotateCcw,
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react'
@@ -15,19 +14,24 @@ import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../hooks/useToast'
 
 const PRESET_TIMEOUTS = [
-  { label: 'Nonaktif', value: 0 },
   { label: '1 Menit', value: 1 },
   { label: '5 Menit', value: 5 },
   { label: '15 Menit', value: 15 },
   { label: '30 Menit', value: 30 },
   { label: '60 Menit', value: 60 },
+  { label: '7 Hari', value: 10080 },
 ]
+
+function formatLockDuration(minutes: number): string {
+  if (minutes === 10080) return '7 Hari'
+  if (minutes >= 1440 && minutes % 1440 === 0) return `${minutes / 1440} Hari`
+  return `${minutes} Menit`
+}
 
 export function SecuritySettings() {
   const {
     isDefaultPassword,
     changePassword,
-    resetPasswordToDefault,
     autoLockMinutes,
     updateAutoLockMinutes,
   } = useAuth()
@@ -47,6 +51,16 @@ export function SecuritySettings() {
   const [customMinutes, setCustomMinutes] = useState<string>(
     PRESET_TIMEOUTS.some((p) => p.value === autoLockMinutes) ? '' : String(autoLockMinutes),
   )
+  const [lockLoading, setLockLoading] = useState(false)
+  const [prevAutoLockMinutes, setPrevAutoLockMinutes] = useState<number>(autoLockMinutes)
+
+  if (prevAutoLockMinutes !== autoLockMinutes) {
+    setPrevAutoLockMinutes(autoLockMinutes)
+    setSelectedMinutes(autoLockMinutes)
+    setCustomMinutes(
+      PRESET_TIMEOUTS.some((p) => p.value === autoLockMinutes) ? '' : String(autoLockMinutes),
+    )
+  }
 
   async function handlePasswordSubmit(e: FormEvent) {
     e.preventDefault()
@@ -70,7 +84,7 @@ export function SecuritySettings() {
     try {
       const res = await changePassword(currentPassword, newPassword)
       if (res.success) {
-        toast('Master password berhasil diperbarui!', 'success')
+        toast(res.message || 'Master password berhasil diperbarui!', 'success')
         setCurrentPassword('')
         setNewPassword('')
         setConfirmPassword('')
@@ -84,29 +98,26 @@ export function SecuritySettings() {
     }
   }
 
-  function handleResetPassword() {
-    if (confirm('Kembalikan Master Password ke default demo ("admin123")?')) {
-      resetPasswordToDefault()
-      toast('Master Password dikembalikan ke default: admin123', 'info')
-      setCurrentPassword('')
-      setNewPassword('')
-      setConfirmPassword('')
-    }
-  }
-
-  function handleSaveAutoLock(e: FormEvent) {
+  async function handleSaveAutoLock(e: FormEvent) {
     e.preventDefault()
     const targetMinutes = customMinutes !== '' ? parseInt(customMinutes, 10) : selectedMinutes
-    if (isNaN(targetMinutes) || targetMinutes < 0) {
-      toast('Masukkan angka menit yang valid (minimal 0).', 'warning')
+    if (isNaN(targetMinutes) || targetMinutes < 1) {
+      toast('Masukkan angka menit yang valid (minimal 1 menit).', 'warning')
       return
     }
 
-    updateAutoLockMinutes(targetMinutes)
-    if (targetMinutes === 0) {
-      toast('Kunci otomatis dinonaktifkan.', 'info')
-    } else {
-      toast(`Kunci otomatis diatur setiap ${targetMinutes} menit tidak aktif.`, 'success')
+    setLockLoading(true)
+    try {
+      const res = await updateAutoLockMinutes(targetMinutes)
+      if (res.success) {
+        toast(res.message || `Durasi auto-lock berhasil diperbarui menjadi ${targetMinutes} menit.`, 'success')
+      } else {
+        toast(res.message || 'Gagal memperbarui durasi auto-lock.', 'error')
+      }
+    } catch {
+      toast('Terjadi kesalahan saat menyimpan durasi auto-lock.', 'error')
+    } finally {
+      setLockLoading(false)
     }
   }
 
@@ -216,17 +227,6 @@ export function SecuritySettings() {
             <Button type="submit" disabled={passLoading}>
               <ShieldCheck className="size-4" /> Simpan Password Baru
             </Button>
-
-            {!isDefaultPassword && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={handleResetPassword}
-                className="text-slate-400 hover:text-amber-400"
-              >
-                <RotateCcw className="size-3.5" /> Reset ke admin123
-              </Button>
-            )}
           </div>
         </form>
       </div>
@@ -240,12 +240,12 @@ export function SecuritySettings() {
               <h3 className="text-base font-bold text-white">Waktu Kunci Otomatis (Auto-Lock)</h3>
             </div>
             <p className="mt-1 text-xs text-slate-400">
-              Aplikasi akan terkunci otomatis jika tidak ada aktivitas pengguna dalam durasi yang ditentukan.
+              Masa berlaku sesi akses sebelum otomatis terkunci dan memerlukan login ulang.
             </p>
           </div>
 
-          <span className="rounded-full border border-slate-700 bg-slate-800 px-3 py-1 w-24 text-center text-[11px] font-mono text-brand-300 whitespace-nowrap shrink-0">
-            {autoLockMinutes === 0 ? 'Nonaktif' : `${autoLockMinutes} Menit`}
+          <span className="rounded-full border border-slate-700 bg-slate-800 px-3 py-1 text-center text-[11px] font-mono text-brand-300 whitespace-nowrap shrink-0">
+            {formatLockDuration(autoLockMinutes)}
           </span>
         </div>
 
@@ -257,6 +257,7 @@ export function SecuritySettings() {
                 return (
                   <Button
                     key={preset.value}
+                    type="button"
                     variant="ghost"
                     size="sm"
                     onClick={() => {
@@ -264,8 +265,8 @@ export function SecuritySettings() {
                       setCustomMinutes('')
                     }}
                     className={`rounded-xl border px-3 py-2 text-xs font-medium ${isSelected
-                        ? 'border-brand-500 bg-brand-600/20 text-brand-300 shadow-sm shadow-brand-500/20 hover:text-brand-200'
-                        : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      ? 'border-brand-500 bg-brand-600/20 text-brand-300 shadow-sm shadow-brand-500/20 hover:text-brand-200'
+                      : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
                       }`}
                   >
                     {preset.label}
@@ -276,14 +277,14 @@ export function SecuritySettings() {
           </Field>
 
           <Field
-            label="Atau Masukkan Waktu Kustom (dalam menit, 0 = nonaktif):"
+            label="Atau Masukkan Waktu Kustom (dalam menit):"
             htmlFor="custom-lock-minutes"
           >
             <Input
               id="custom-lock-minutes"
               type="number"
-              min="0"
-              max="1440"
+              min="1"
+              max="10080"
               placeholder="Contoh: 3, 10, 45 menit"
               value={customMinutes}
               onChange={(e) => {
@@ -295,12 +296,12 @@ export function SecuritySettings() {
           <div className="rounded-xl border border-slate-800/80 bg-slate-900/40 p-3 text-xs text-slate-400 space-y-1">
             <p className="font-semibold text-slate-300">Catatan Keamanan:</p>
             <p>
-              Timer idle mendeteksi interaksi mouse, keyboard, sentuhan, dan scroll. Jika tab berada di latar belakang atau browser ditutup dan dibuka kembali setelah batas waktu, akses akan langsung terkunci secara aman.
+              Sesi diamankan menggunakan token JWT pada HTTP-only cookie dengan masa berlaku tetap sesuai durasi Auto-Lock. Saat masa berlaku sesi habis, request berikutnya ke server akan otomatis mengunci akses dan mengarahkan Anda ke halaman login.
             </p>
           </div>
 
           <div className="pt-2">
-            <Button type="submit">
+            <Button type="submit" disabled={lockLoading}>
               <Timer className="size-4" /> Simpan Pengaturan Kunci Otomatis
             </Button>
           </div>

@@ -27,6 +27,7 @@ export interface Transaction {
   date: string // YYYY-MM-DD
   type: TxType
   amount: number
+  rawExpression?: string
   accountId: string
   toAccountId?: string | null
   fee?: number
@@ -41,6 +42,7 @@ export interface Preset {
   name: string
   label?: string
   amount: number
+  rawExpression?: string
   accountId: string
   toAccountId?: string
   categoryId?: string

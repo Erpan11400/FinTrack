@@ -8,15 +8,12 @@ export function loadFinanceData(): FinanceData {
   const saved = localStorage.getItem(STORAGE_KEY)
   if (!saved) return defaults
   try {
-    const parsed = JSON.parse(saved) as Partial<FinanceData>
+    JSON.parse(saved)
     return {
-      accounts: parsed.accounts ?? defaults.accounts,
-      categories: (parsed.categories ?? defaults.categories).map((c) => ({
-        ...c,
-        active: c.active !== false,
-      })),
-      presets: parsed.presets ?? defaults.presets,
-      transactions: parsed.transactions ?? defaults.transactions,
+      accounts: [],
+      categories: [],
+      presets: [],
+      transactions: [],
     }
   } catch {
     return defaults
@@ -24,7 +21,10 @@ export function loadFinanceData(): FinanceData {
 }
 
 export function saveFinanceData(data: FinanceData) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+  // Eliminasi properti accounts, categories, presets, dan transactions agar tidak lagi disimpan di localStorage
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { accounts: _, categories: __, presets: ___, transactions: ____, ...dataToSave } = data
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave))
 }
 
 export function clearFinanceData() {

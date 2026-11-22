@@ -1,6 +1,7 @@
 import { Dialog as RadixDialog } from 'radix-ui'
 import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Button } from './Button'
 import { cn } from '../../lib/utils'
 
 interface ModalProps {
@@ -29,8 +30,10 @@ export function Modal({ open, onOpenChange, title, description, children, classN
               <RadixDialog.Title className="flex items-center gap-2 text-base font-bold text-white">
                 {title}
               </RadixDialog.Title>
-              <RadixDialog.Close className="p-1 text-slate-400 hover:text-white" aria-label="Tutup">
-                <X className="size-5" />
+              <RadixDialog.Close asChild>
+                <Button variant="ghost" size="icon" aria-label="Tutup">
+                  <X className="size-5" />
+                </Button>
               </RadixDialog.Close>
             </div>
             {description && (

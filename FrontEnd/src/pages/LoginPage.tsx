@@ -16,7 +16,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
 
 export default function LoginPage() {
-  const { isAuthenticated, isDefaultPassword, login } = useAuth()
+  const { isAuthenticated, isLoading, isDefaultPassword, login } = useAuth()
   const { toast } = useToast()
   const navigate = useNavigate()
   const location = useLocation()
@@ -28,6 +28,17 @@ export default function LoginPage() {
 
   // Redirect if already authenticated
   const from = (location.state as { from?: { pathname: string } })?.from?.pathname || '/'
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
+        <div className="flex items-center gap-2 text-sm">
+          <Loader2 className="size-4 animate-spin text-brand-400" />
+          <span>Memeriksa sesi autentikasi...</span>
+        </div>
+      </div>
+    )
+  }
+
   if (isAuthenticated) {
     return <Navigate to={from} replace />
   }

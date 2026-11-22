@@ -1,12 +1,15 @@
-import { useState, useEffect, Fragment } from 'react'
-import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Pencil, Search, Trash2 } from 'lucide-react'
+import { useState, useEffect, useCallback, Fragment } from 'react'
+import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Pencil, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
+import { Modal } from '../components/ui/Modal'
 import { Select } from '../components/ui/Select'
 import { TransactionModal } from '../components/transaction/TransactionModal'
 import { useFinance } from '../hooks/useFinance'
-import { cn, formatRp } from '../lib/utils'
+import { formatRp } from '../lib/utils'
 import type { Transaction } from '../types'
+import { fetchLedgerByAccount, type LedgerResponse } from '../actions/Transaction'
+import { backendTxTypeToFrontend } from '../actions/Master'
 
 function formatMonthYear(dateStr: string): string {
   try {
@@ -32,69 +35,91 @@ function getPageNumbers(current: number, total: number): (number | string)[] {
 }
 
 export default function LedgerPage() {
-  const { accounts, transactions, categories, deleteTransaction } = useFinance()
+  const { accounts, transactions, deleteTransaction } = useFinance()
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? '')
   const [search, setSearch] = useState('')
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
+  const [deletingTx, setDeletingTx] = useState<{ id: string; description: string } | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
+  const [ledgerData, setLedgerData] = useState<LedgerResponse | null>(null)
 
-  // Reset page when account or search changes
-  useEffect(() => {
+  // Reset page when account or search changes without triggering effect cascade
+  const [prevFilter, setPrevFilter] = useState({ accountId, search })
+  if (prevFilter.accountId !== accountId || prevFilter.search !== search) {
+    setPrevFilter({ accountId, search })
     setPage(1)
-  }, [accountId, search])
+  }
 
   const account = accounts.find((a) => a.id === accountId) ?? accounts[0]
+
+  const refreshLedger = useCallback(() => {
+    if (account?.id) {
+      fetchLedgerByAccount(account.id)
+        .then((data) => {
+          setLedgerData(data)
+        })
+        .catch(() => { })
+    }
+  }, [account])
+
+  useEffect(() => {
+    let ignore = false
+    if (!account?.id) return
+
+    fetchLedgerByAccount(account.id)
+      .then((data) => {
+        if (!ignore) {
+          setLedgerData(data)
+        }
+      })
+      .catch(() => { })
+
+    return () => {
+      ignore = true
+    }
+  }, [account?.id, transactions])
+
   if (!account) return <p className="text-xs text-slate-400">Belum ada akun.</p>
 
-  let running = account.initialBalance || 0
-  let totalIn = 0
-  let totalOut = 0
+  const initialBalance = ledgerData?.summary.initial_balance ?? (account.initialBalance || 0)
+  const totalIn = ledgerData?.summary.total_in ?? 0
+  const totalOut = ledgerData?.summary.total_out ?? 0
+  const currentBalance = ledgerData?.summary.current_balance ?? initialBalance
+
   const q = search.toLowerCase()
 
-  const allRows: { t: Transaction; amountIn: number; amountOut: number; balance: number }[] = []
-  const related = transactions
-    .filter((t) => t.accountId === account.id || t.toAccountId === account.id)
-    .sort((a, b) => a.date.localeCompare(b.date))
-  for (const t of related) {
-    let amountIn = 0
-    let amountOut = 0
-    if (t.type === 'pemasukan') amountIn = t.amount
-    else if (t.type === 'pengeluaran') amountOut = t.amount
-    else if (t.accountId === account.id) amountOut = t.amount + (t.fee || 0)
-    else amountIn = t.amount
-    running += amountIn - amountOut
-    totalIn += amountIn
-    totalOut += amountOut
-    allRows.push({ t, amountIn, amountOut, balance: running })
-  }
+  const allRows = (ledgerData?.transactions || []).map((item) => ({
+    id: item.id,
+    date: item.date,
+    description: item.description,
+    type: item.type,
+    categoryName: item.category?.name || (item.type === 'transfer' ? 'Transfer Internal' : '-'),
+    amountIn: item.amount_in,
+    amountOut: item.amount_out,
+    fee: item.fee,
+    balance: item.running_balance,
+    rawItem: item,
+  }))
+
   const rows = allRows.filter(
-    ({ t }) => !q || t.description.toLowerCase().includes(q),
+    (item) => !q || item.description.toLowerCase().includes(q),
   )
 
-  const sortedRows = [...rows].reverse()
-
-  const totalItems = sortedRows.length
+  const totalItems = rows.length
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize))
   const currentPage = Math.min(page, totalPages)
   const startIndex = (currentPage - 1) * pageSize
   const endIndex = Math.min(startIndex + pageSize, totalItems)
-  const paginatedRows = sortedRows.slice(startIndex, endIndex)
+  const paginatedRows = rows.slice(startIndex, endIndex)
   const pageNumbers = getPageNumbers(currentPage, totalPages)
 
   // Group paginated items by Month & Year
-  interface RowItem {
-    t: Transaction
-    amountIn: number
-    amountOut: number
-    balance: number
-  }
-
-  const groupedRows: { monthLabel: string; items: RowItem[] }[] = []
-  let currentGroup: { monthLabel: string; items: RowItem[] } | null = null
+  const groupedRows: { monthLabel: string; items: typeof paginatedRows }[] = []
+  let currentGroup: { monthLabel: string; items: typeof paginatedRows } | null = null
 
   for (const row of paginatedRows) {
-    const label = formatMonthYear(row.t.date)
+    const label = formatMonthYear(row.date)
     if (!currentGroup || currentGroup.monthLabel !== label) {
       currentGroup = { monthLabel: label, items: [] }
       groupedRows.push(currentGroup)
@@ -124,7 +149,7 @@ export default function LedgerPage() {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="glass-panel rounded-xl p-4">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Saldo Awal</span>
-          <div className="mt-1 text-xl font-bold text-slate-200">{formatRp(account.initialBalance || 0)}</div>
+          <div className="mt-1 text-xl font-bold text-slate-200">{formatRp(initialBalance)}</div>
         </div>
         <div className="glass-panel rounded-xl p-4">
           <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">Total Masuk</span>
@@ -136,7 +161,7 @@ export default function LedgerPage() {
         </div>
         <div className="glass-panel rounded-xl border-brand-500/30 bg-brand-900/20 p-4">
           <span className="text-xs font-semibold uppercase tracking-wider text-brand-300">Saldo Akhir Saat Ini</span>
-          <div className="mt-1 text-xl font-extrabold text-white">{formatRp(running)}</div>
+          <div className="mt-1 text-xl font-extrabold text-white">{formatRp(currentBalance)}</div>
         </div>
       </div>
 
@@ -197,24 +222,42 @@ export default function LedgerPage() {
                   </tr>
 
                   {/* Transaction Rows within this Month */}
-                  {group.items.map(({ t, amountIn, amountOut, balance }) => (
-                    <tr key={t.id} className="transition hover:bg-slate-900/40">
-                      <td className="px-4 py-3 font-mono text-slate-400">{t.date}</td>
+                  {group.items.map((row) => (
+                    <tr key={row.id} className="transition hover:bg-slate-900/40">
+                      <td className="px-4 py-3 font-mono text-slate-400">{row.date}</td>
                       <td className="px-4 py-3 font-medium text-slate-200">
-                        {t.description}
+                        {row.description}
                       </td>
                       <td className="px-4 py-3 text-slate-400">
-                        {t.type === 'transfer' ? 'Transfer Internal' : (categories.find((c) => c.id === t.categoryId)?.name ?? '-')}
+                        {row.categoryName}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono text-emerald-400">{amountIn > 0 ? '+' + formatRp(amountIn) : '-'}</td>
-                      <td className="px-4 py-3 text-right font-mono text-rose-400">{amountOut > 0 ? '-' + formatRp(amountOut) : '-'}</td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-100">{formatRp(balance)}</td>
+                      <td className="px-4 py-3 text-right font-mono text-emerald-400">
+                        {row.amountIn > 0 ? '+' + formatRp(row.amountIn) : '-'}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-rose-400">
+                        {row.amountOut > 0 ? '-' + formatRp(row.amountOut) : '-'}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-100">
+                        {formatRp(row.balance)}
+                      </td>
                       <td className="px-4 py-3 text-center">
                         <div className="flex items-center justify-center gap-1">
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => setEditingTx(t)}
+                            onClick={() => {
+                              const txForEdit: Transaction = {
+                                id: row.id,
+                                date: row.date,
+                                type: backendTxTypeToFrontend(row.type),
+                                amount: row.amountIn > 0 ? row.amountIn : Math.max(0, row.amountOut - (row.fee || 0)),
+                                accountId: account.id,
+                                categoryId: row.rawItem.category?.id || null,
+                                fee: row.fee || 0,
+                                description: row.description,
+                              }
+                              setEditingTx(txForEdit)
+                            }}
                             className="size-7 text-slate-500 hover:text-brand-400"
                             title="Edit Transaksi"
                             aria-label="Edit Transaksi"
@@ -224,7 +267,9 @@ export default function LedgerPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => deleteTransaction(t.id)}
+                            onClick={() => {
+                              setDeletingTx({ id: row.id, description: row.description })
+                            }}
                             className="size-7 text-slate-500 hover:text-rose-400"
                             title="Hapus Transaksi"
                             aria-label="Hapus Transaksi"
@@ -259,27 +304,27 @@ export default function LedgerPage() {
                 <strong className="text-slate-200">{totalItems}</strong> transaksi
               </span>
               <div className="flex items-center gap-1.5">
-                <span className="text-slate-500">Per halaman:</span>
+                <span className="text-[11px] text-slate-500">Baris per hal:</span>
                 <Select
+                  aria-label="Pilih jumlah baris per halaman"
                   value={String(pageSize)}
                   onValueChange={(val) => {
                     setPageSize(Number(val))
                     setPage(1)
                   }}
-                  className="w-20 px-2 py-1 text-xs border-slate-800 bg-slate-950 rounded-lg"
                   options={[
                     { value: '10', label: '10' },
                     { value: '25', label: '25' },
                     { value: '50', label: '50' },
-                    { value: '100', label: '100' },
                   ]}
+                  className="w-18 rounded-lg border-slate-800 bg-slate-950 px-2 py-1 text-xs text-slate-300"
                 />
               </div>
             </div>
 
             <div className="flex items-center gap-1">
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="icon"
                 onClick={() => setPage(1)}
                 disabled={currentPage <= 1}
@@ -290,7 +335,7 @@ export default function LedgerPage() {
                 <ChevronsLeft className="size-3.5" />
               </Button>
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="icon"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={currentPage <= 1}
@@ -301,23 +346,23 @@ export default function LedgerPage() {
                 <ChevronLeft className="size-3.5" />
               </Button>
 
-              <div className="flex items-center gap-1 mx-1">
+              <div className="flex items-center gap-1 px-1">
                 {pageNumbers.map((p, idx) =>
                   typeof p === 'number' ? (
                     <Button
                       key={p}
-                      variant={currentPage === p ? 'primary' : 'secondary'}
-                      size="icon"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => setPage(p)}
-                      className={cn(
-                        'size-7 rounded-lg text-xs font-semibold',
-                        currentPage !== p && 'border-slate-800 bg-slate-900/80 text-slate-300 hover:bg-slate-800 hover:text-white',
-                      )}
+                      className={`size-7 rounded-lg p-0 text-xs ${currentPage === p
+                        ? 'border border-brand-500 bg-brand-600/20 text-brand-300'
+                        : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
+                        }`}
                     >
                       {p}
                     </Button>
                   ) : (
-                    <span key={`dots-${idx}`} className="px-1 text-slate-600 select-none">
+                    <span key={'ellipsis-' + idx} className="px-1 text-slate-500">
                       ...
                     </span>
                   ),
@@ -325,18 +370,18 @@ export default function LedgerPage() {
               </div>
 
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="icon"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={currentPage >= totalPages}
                 className="size-7 rounded-lg border-slate-800 bg-slate-900"
-                title="Halaman Selanjutnya"
-                aria-label="Halaman Selanjutnya"
+                title="Halaman Berikutnya"
+                aria-label="Halaman Berikutnya"
               >
                 <ChevronRight className="size-3.5" />
               </Button>
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="icon"
                 onClick={() => setPage(totalPages)}
                 disabled={currentPage >= totalPages}
@@ -354,10 +399,52 @@ export default function LedgerPage() {
       <TransactionModal
         open={!!editingTx}
         onOpenChange={(open) => {
-          if (!open) setEditingTx(null)
+          if (!open) {
+            setEditingTx(null)
+            refreshLedger()
+          }
         }}
         transaction={editingTx}
       />
+
+      <Modal
+        open={!!deletingTx}
+        onOpenChange={(open) => {
+          if (!open) setDeletingTx(null)
+        }}
+        title={
+          <>
+            <TriangleAlert className="size-4 text-rose-400" />
+            <span>Konfirmasi Hapus Transaksi</span>
+          </>
+        }
+        description="Konfirmasi penghapusan transaksi dari buku kas"
+      >
+        <div className="space-y-4 text-xs text-slate-300">
+          <p>
+            Apakah Anda yakin ingin menghapus transaksi{' '}
+            <strong className="text-white">&ldquo;{deletingTx?.description || 'ini'}&rdquo;</strong>? Tindakan ini tidak dapat dibatalkan.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" size="sm" onClick={() => setDeletingTx(null)}>
+              Batal
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={async () => {
+                if (!deletingTx) return
+                const targetId = deletingTx.id
+                setDeletingTx(null)
+                await deleteTransaction(targetId)
+                refreshLedger()
+              }}
+            >
+              <Trash2 className="size-3.5" /> Hapus Transaksi
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

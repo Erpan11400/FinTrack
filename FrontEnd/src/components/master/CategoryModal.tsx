@@ -36,33 +36,35 @@ function CategoryForm({ category, onClose }: { category?: Category | null; onClo
   const [color, setColor] = useState(category?.color || '#6366f1')
   const [active, setActive] = useState(category ? category.active !== false : true)
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const formattedColor = color.trim().startsWith('#')
+      ? color.trim()
+      : color.trim() ? `#${color.trim()}` : '#6366f1'
+
+    if (isEdit && category) {
+      await updateCategory({
+        ...category,
+        type,
+        name,
+        color: formattedColor,
+        active,
+      })
+    } else {
+      await addCategory({
+        type,
+        name,
+        color: formattedColor,
+        active,
+      })
+    }
+    onClose()
+  }
+
   return (
     <form
       className="space-y-3.5 text-xs"
-      onSubmit={(e) => {
-        e.preventDefault()
-        const formattedColor = color.trim().startsWith('#')
-          ? color.trim()
-          : color.trim() ? `#${color.trim()}` : '#6366f1'
-
-        if (isEdit && category) {
-          updateCategory({
-            ...category,
-            type,
-            name,
-            color: formattedColor,
-            active,
-          })
-        } else {
-          addCategory({
-            type,
-            name,
-            color: formattedColor,
-            active,
-          })
-        }
-        onClose()
-      }}
+      onSubmit={handleSubmit}
     >
       <Field label="Tipe Kategori">
         <Select

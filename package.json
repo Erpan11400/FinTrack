@@ -1,0 +1,27 @@
+{
+  "name": "fintrack",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"blue,green\" \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "npm run dev --prefix BackEnd",
+    "dev:frontend": "npm run dev --prefix FrontEnd",
+    "build:frontend": "npm run build --prefix FrontEnd",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Erpan11400/FinTrack.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Erpan11400/FinTrack/issues"
+  },
+  "homepage": "https://github.com/Erpan11400/FinTrack#readme",
+  "description": ""
+}

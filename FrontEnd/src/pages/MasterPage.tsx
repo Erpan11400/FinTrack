@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { ArrowRight, Database, Download, FileSpreadsheet, Landmark, Pencil, Plus, RotateCcw, ShieldCheck, Tag, Tags, Trash2, Wallet, Zap } from 'lucide-react'
+import { ArrowRight, Database, Download, FileSpreadsheet, Landmark, Pencil, Plus, RotateCcw, ShieldCheck, Tag, Tags, Trash2, TriangleAlert, Wallet, Zap } from 'lucide-react'
 import { Button } from '../components/ui/Button'
+import { Modal } from '../components/ui/Modal'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/Tabs'
 import { AccountModal } from '../components/master/AccountModal'
 import { CategoryModal } from '../components/master/CategoryModal'
@@ -13,13 +14,15 @@ import { cn, formatRp } from '../lib/utils'
 import type { Account, Category, Preset } from '../types'
 
 export default function MasterPage() {
-  const { categories, accounts, presets, exportJSON, resetToDemo, updateCategory, updateAccount, deletePreset } = useFinance()
+  const { categories, accounts, presets, exportJSON, resetToDemo, updateCategory, updateAccount, toggleAccountStatus, toggleCategoryStatus, deletePreset } = useFinance()
   const [catOpen, setCatOpen] = useState(false)
   const [accOpen, setAccOpen] = useState(false)
   const [presetOpen, setPresetOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
   const [editingPreset, setEditingPreset] = useState<Preset | null>(null)
+  const [deletingPreset, setDeletingPreset] = useState<{ id: string; title: string } | null>(null)
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false)
 
   return (
     <Tabs defaultValue="accounts" className="space-y-6">
@@ -66,7 +69,7 @@ export default function MasterPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => updateCategory({ ...c, active: !isActive })}
+                      onClick={() => (toggleCategoryStatus ? toggleCategoryStatus(c.id, !isActive) : updateCategory({ ...c, active: !isActive }))}
                       className={cn(
                         'gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium cursor-pointer border',
                         isActive
@@ -125,7 +128,7 @@ export default function MasterPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => updateAccount({ ...a, active: !a.active })}
+                      onClick={() => (toggleAccountStatus ? toggleAccountStatus(a.id, !a.active) : updateAccount({ ...a, active: !a.active }))}
                       className={cn(
                         'gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium cursor-pointer border',
                         a.active
@@ -212,7 +215,7 @@ export default function MasterPage() {
                         variant="ghost"
                         size="icon"
                         onClick={() => {
-                          if (confirm(`Hapus preset "${presetTitle}"?`)) deletePreset(p.id)
+                          setDeletingPreset({ id: p.id, title: presetTitle })
                         }}
                         className="text-slate-500 hover:text-rose-400"
                         title="Hapus Preset"
@@ -299,14 +302,82 @@ export default function MasterPage() {
           <Button
             variant="danger"
             size="lg"
-            onClick={() => {
-              if (confirm('Apakah Anda yakin ingin mereset seluruh data ke versi demo awal?')) resetToDemo()
-            }}
+            onClick={() => setConfirmResetOpen(true)}
           >
             <RotateCcw className="size-4" /> Reset Ke Data Contoh Demo Awal
           </Button>
         </div>
       </TabsContent>
+
+      <Modal
+        open={!!deletingPreset}
+        onOpenChange={(open) => {
+          if (!open) setDeletingPreset(null)
+        }}
+        title={
+          <>
+            <TriangleAlert className="size-4 text-rose-400" />
+            <span>Konfirmasi Hapus Preset</span>
+          </>
+        }
+        description="Konfirmasi penghapusan preset transaksi"
+      >
+        <div className="space-y-4 text-xs text-slate-300">
+          <p>
+            Apakah Anda yakin ingin menghapus preset{' '}
+            <strong className="text-white">&ldquo;{deletingPreset?.title}&rdquo;</strong>?
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" size="sm" onClick={() => setDeletingPreset(null)}>
+              Batal
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                if (!deletingPreset) return
+                deletePreset(deletingPreset.id)
+                setDeletingPreset(null)
+              }}
+            >
+              <Trash2 className="size-3.5" /> Hapus Preset
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={confirmResetOpen}
+        onOpenChange={setConfirmResetOpen}
+        title={
+          <>
+            <TriangleAlert className="size-4 text-rose-400" />
+            <span>Konfirmasi Reset Data</span>
+          </>
+        }
+        description="Konfirmasi reset data aplikasi ke versi demo awal"
+      >
+        <div className="space-y-4 text-xs text-slate-300">
+          <p>
+            Apakah Anda yakin ingin mereset seluruh data lokal ke versi demo awal dan memuat ulang data dari server?
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" size="sm" onClick={() => setConfirmResetOpen(false)}>
+              Batal
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                setConfirmResetOpen(false)
+                resetToDemo()
+              }}
+            >
+              <RotateCcw className="size-3.5" /> Ya, Reset Data
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <CategoryModal
         open={catOpen || !!editingCategory}

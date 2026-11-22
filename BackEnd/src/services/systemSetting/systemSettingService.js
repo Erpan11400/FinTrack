@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import SystemSetting from '../../models/SystemSetting.js';
 import { InvariantError } from '../../exceptions/index.js';
+import TokenManager from '../../security/tokenManager.js';
 
 const SALT_ROUNDS = 10;
 // Default bcrypt hash for 'admin123'
@@ -86,7 +87,7 @@ const updatePassword = async ({ currentPassword, newPassword }) => {
  * Service to update auto-lock timeout
  * @param {Object} payload
  * @param {number|string} payload.auto_lock_timeout_minutes
- * @returns {Promise<Object>}
+ * @returns {Promise<number>}
  */
 const updateAutoLock = async ({ auto_lock_timeout_minutes }) => {
   if (
@@ -98,15 +99,63 @@ const updateAutoLock = async ({ auto_lock_timeout_minutes }) => {
   }
 
   const parsedMinutes = Number(auto_lock_timeout_minutes);
-  if (Number.isNaN(parsedMinutes) || parsedMinutes < 0) {
-    throw new InvariantError('Durasi auto-lock harus berupa angka lebih besar atau sama dengan 0');
+  if (Number.isNaN(parsedMinutes) || !Number.isFinite(parsedMinutes) || parsedMinutes < 1) {
+    throw new InvariantError('Durasi auto-lock harus berupa angka minimal 1 menit');
   }
 
+  const cleanMinutes = Math.floor(parsedMinutes);
+
   const setting = await getOrCreateSetting();
-  setting.auto_lock_timeout_minutes = parsedMinutes;
+  setting.auto_lock_timeout_minutes = cleanMinutes;
   await setting.save();
 
   return setting.auto_lock_timeout_minutes;
+};
+
+/**
+ * Service to get current authentication status and auto-lock configuration
+ * @returns {Promise<Object>}
+ */
+const getAuthStatusService = async () => {
+  const setting = await getOrCreateSetting();
+  const timeoutMinutes = Math.max(1, Number(setting.auto_lock_timeout_minutes) || 15);
+  const isDefaultPassword = setting.master_password_hash === DEFAULT_BCRYPT_HASH;
+
+  return {
+    authenticated: true,
+    auto_lock_timeout_minutes: timeoutMinutes,
+    timeoutMinutes,
+    isDefaultPassword,
+  };
+};
+
+/**
+ * Service to login user with master password
+ * @param {string} password
+ * @returns {Promise<Object>}
+ */
+const loginService = async (password) => {
+  if (!password) {
+    throw new InvariantError('Password wajib diisi');
+  }
+
+  const setting = await getOrCreateSetting();
+  const timeoutMinutes = Math.max(1, Number(setting.auto_lock_timeout_minutes) || 15);
+
+  const isValid = await verifyPassword(password, setting.master_password_hash);
+  if (!isValid) {
+    throw new InvariantError('Password salah');
+  }
+
+  const accessToken = TokenManager.generateAccessToken({ authenticated: true }, timeoutMinutes);
+  const isDefaultPassword = setting.master_password_hash === DEFAULT_BCRYPT_HASH;
+
+  return {
+    accessToken,
+    timeoutMinutes,
+    auto_lock_timeout_minutes: timeoutMinutes,
+    isDefaultPassword,
+  };
 };
 
 export {
@@ -115,4 +164,6 @@ export {
   getOrCreateSetting,
   updatePassword,
   updateAutoLock,
+  getAuthStatusService,
+  loginService,
 };

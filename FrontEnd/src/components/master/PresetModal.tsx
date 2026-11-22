@@ -30,7 +30,7 @@ function PresetForm({ preset, onClose }: { preset?: Preset | null; onClose: () =
 
   const [type, setType] = useState<TxType>(preset?.type ?? 'pengeluaran')
   const [name, setName] = useState(preset?.name ?? preset?.label ?? '')
-  const [nominal, setNominal] = useState(preset ? String(preset.amount) : '')
+  const [nominal, setNominal] = useState(preset?.rawExpression || (preset ? String(preset.amount) : ''))
   const [accountId, setAccountId] = useState(preset?.accountId ?? (accounts[0]?.id ?? ''))
   const [toAccountId, setToAccountId] = useState(
     preset?.toAccountId ?? (accounts.find((a) => a.id !== (preset?.accountId ?? accounts[0]?.id))?.id ?? accounts[1]?.id ?? accounts[0]?.id ?? '')
@@ -49,7 +49,7 @@ function PresetForm({ preset, onClose }: { preset?: Preset | null; onClose: () =
 
   const result = nominal.trim() ? evaluateMathExpression(nominal) : null
 
-  function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
 
     const mathResult = nominal.trim() ? evaluateMathExpression(nominal) : { valid: false, value: 0, error: 'Nominal wajib diisi' }
@@ -72,6 +72,7 @@ function PresetForm({ preset, onClose }: { preset?: Preset | null; onClose: () =
       label: trimmedName,
       type,
       amount: mathResult.value,
+      rawExpression: nominal.trim(),
       accountId,
       toAccountId: isTransfer ? toAccountId : undefined,
       categoryId: isTransfer ? undefined : (activeCat?.id ?? undefined),
@@ -81,12 +82,12 @@ function PresetForm({ preset, onClose }: { preset?: Preset | null; onClose: () =
     }
 
     if (isEdit && preset) {
-      updatePreset({
+      await updatePreset({
         ...presetData,
         id: preset.id,
       })
     } else {
-      addPreset(presetData)
+      await addPreset(presetData)
     }
 
     onClose()

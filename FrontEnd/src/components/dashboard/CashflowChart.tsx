@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Bar } from 'react-chartjs-2'
 import '../../lib/chart'
 import { axisStyle } from '../../lib/chart'
 import { Button } from '../ui/Button'
 import { useFinance } from '../../hooks/useFinance'
-import { buildCashflowSeries } from '../../lib/finance'
+import { fetchCashflowSummary, type CashflowSeriesItem } from '../../actions/Summary'
 import { cn } from '../../lib/utils'
 import type { CashflowPeriod } from '../../types'
 
@@ -18,8 +18,24 @@ const PERIODS: { value: CashflowPeriod; label: string }[] = [
 export function CashflowChart() {
   const { transactions } = useFinance()
   const [period, setPeriod] = useState<CashflowPeriod>('bulanan')
+  const [series, setSeries] = useState<CashflowSeriesItem[]>([])
 
-  const series = useMemo(() => buildCashflowSeries(transactions, period), [transactions, period])
+  useEffect(() => {
+    let ignore = false
+    fetchCashflowSummary(period)
+      .then((data) => {
+        if (!ignore && data) {
+          setSeries(data.series || [])
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to fetch cashflow summary:', err)
+      })
+
+    return () => {
+      ignore = true
+    }
+  }, [period, transactions])
 
   return (
     <div className="glass-panel space-y-4 rounded-2xl p-5 lg:col-span-2">
@@ -65,4 +81,3 @@ export function CashflowChart() {
     </div>
   )
 }
-
