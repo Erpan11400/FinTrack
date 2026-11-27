@@ -4,7 +4,7 @@ import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { Field, Input } from '../ui/Input'
 import { Select } from '../ui/Select'
-import { Checkbox } from '../ui/Checkbox'
+import { Switch } from '../ui/Switch'
 import { useFinance } from '../../hooks/useFinance'
 import { cn } from '../../lib/utils'
 import type { Category, CategoryType } from '../../types'
@@ -120,11 +120,12 @@ function CategoryForm({ category, onClose }: { category?: Category | null; onClo
           </div>
         </div>
       </Field>
-      <Checkbox
+      <Switch
         id="cat-active"
         checked={active}
         onCheckedChange={setActive}
-        label="Kategori Aktif (Dapat dipilih dalam pencatatan transaksi)"
+        label="Status Kategori Aktif"
+        description="Dapat dipilih dalam pencatatan transaksi"
       />
       <div className="flex justify-end gap-2 pt-2">
         <Button variant="secondary" size="sm" onClick={onClose}>Batal</Button>

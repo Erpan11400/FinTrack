@@ -6,8 +6,11 @@ export interface BackendTransactionItem {
   id: string
   type: BackendTxType | string
   amount: number
+  raw_expression?: string | null
   account_id?: string | null
   accountName?: string | null
+  destination_account_id?: string | null
+  admin_fee?: number
   category_id?: string | null
   categoryName?: string | null
   desc?: string
@@ -19,6 +22,9 @@ export interface LedgerTransactionItem {
   date: string
   description: string
   type: BackendTxType | string
+  raw_expression?: string | null
+  account_id?: string | null
+  destination_account_id?: string | null
   category: {
     id: string
     name: string
@@ -93,7 +99,10 @@ export async function fetchRecentTransactions(
       date: item.date,
       type: backendTxTypeToFrontend(item.type),
       amount: item.amount,
+      rawExpression: item.raw_expression || String(item.amount),
       accountId: resolvedAccountId,
+      toAccountId: item.destination_account_id || null,
+      fee: item.admin_fee || 0,
       categoryId: resolvedCategoryId,
       description: item.desc || '',
     }
@@ -131,8 +140,8 @@ function buildTransactionBody(
 
   const destinationAccountId = isTransfer
     ? (('toAccountId' in payload && payload.toAccountId) ||
-        ('destination_account_id' in payload && payload.destination_account_id) ||
-        null)
+      ('destination_account_id' in payload && payload.destination_account_id) ||
+      null)
     : null
 
   const adminFee = isTransfer
@@ -142,8 +151,8 @@ function buildTransactionBody(
   const categoryId = isTransfer
     ? null
     : (('categoryId' in payload && payload.categoryId) ||
-        ('category_id' in payload && payload.category_id) ||
-        null)
+      ('category_id' in payload && payload.category_id) ||
+      null)
 
   const note =
     ('description' in payload && payload.description) ||

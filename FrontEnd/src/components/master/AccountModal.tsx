@@ -4,7 +4,7 @@ import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { Field, Input } from '../ui/Input'
 import { Select } from '../ui/Select'
-import { Checkbox } from '../ui/Checkbox'
+import { Switch } from '../ui/Switch'
 import { useFinance } from '../../hooks/useFinance'
 import { AVAILABLE_ACCOUNT_ICONS, getIcon } from '../../lib/icons'
 import { cn } from '../../lib/utils'
@@ -180,11 +180,12 @@ function AccountForm({ account, onClose }: { account?: Account | null; onClose: 
             </div>
           </div>
         </Field>
-        <Checkbox
+        <Switch
           id="acc-active"
           checked={active}
           onCheckedChange={setActive}
-          label="Akun Aktif (Dihitung dalam Total Aset & Pilihan Transaksi)"
+          label="Status Akun Aktif"
+          description="Dihitung dalam Total Aset & Pilihan Transaksi"
         />
       </div>
       <div className="flex shrink-0 justify-end gap-2 pt-3 border-t border-slate-800 mt-2">

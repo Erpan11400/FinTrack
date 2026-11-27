@@ -136,7 +136,7 @@ export default function LoginPage() {
               type="submit"
               size="lg"
               disabled={loading}
-              className="bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 shadow-lg shadow-brand-600/25"
+              className="shadow-lg shadow-brand-600/25"
             >
               {loading ? (
                 <>

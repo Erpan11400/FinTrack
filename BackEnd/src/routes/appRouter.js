@@ -9,12 +9,16 @@ import summaryRouter from '../services/summary/summaryRoutes.js'
 const router = Router()
 
 router.get('/', (_, res) => {
-  res.send('Hello World!')
+  res.send(`
+    <b>Name</b>: FinTrack API<br>
+    <b>Version</b>: 1.1.0<br>
+    <b>Author</b>: Ervan Setyatama<br>
+  `)
 })
 
-router.use('/transaction', authenticateToken, transactionRouter)
-router.use('/account', authenticateToken, accountRouter)
-router.use('/category', authenticateToken, categoryRouter)
+router.use('/transaction', transactionRouter)
+router.use('/account', accountRouter)
+router.use('/category', categoryRouter)
 router.use('/system', systemSettingRouter)
 router.use('/preset', presetTransactionRouter)
 router.use('/summary', summaryRouter)

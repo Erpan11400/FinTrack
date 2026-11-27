@@ -50,6 +50,9 @@ export function evaluateMathExpression(exprStr: string): MathResult {
     while (peek() === '*' || peek() === '/') {
       const op = clean[pos++]
       const r = parseFactor()
+      if (op === '/' && r === 0) {
+        throw new Error('div_zero')
+      }
       v = op === '*' ? v * r : v / r
     }
     return v
@@ -84,8 +87,15 @@ export function evaluateMathExpression(exprStr: string): MathResult {
     if (!Number.isFinite(result)) {
       return { valid: false, value: 0, error: 'Hasil kalkulasi bukan angka valid' }
     }
-    return { valid: true, value: Math.round(result), error: null }
-  } catch {
+    const rounded = Math.round(result)
+    if (rounded <= 0) {
+      return { valid: false, value: rounded, error: 'Hasil nominal harus lebih besar dari 0' }
+    }
+    return { valid: true, value: rounded, error: null }
+  } catch (err) {
+    if (err instanceof Error && err.message === 'div_zero') {
+      return { valid: false, value: 0, error: 'Pembagian dengan nol tidak diperbolehkan' }
+    }
     return { valid: false, value: 0, error: 'Sintaks ekspresi matematika salah' }
   }
 }

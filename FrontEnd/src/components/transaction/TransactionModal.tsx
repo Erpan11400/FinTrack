@@ -37,7 +37,9 @@ function TransactionForm({
   const isEdit = !!transaction
 
   const [type, setType] = useState<TxType>(transaction?.type ?? 'pengeluaran')
-  const [nominal, setNominal] = useState(transaction ? String(transaction.amount) : '')
+  const [nominal, setNominal] = useState(
+    transaction?.rawExpression || (transaction ? String(transaction.amount) : ''),
+  )
   const [accountId, setAccountId] = useState(transaction?.accountId ?? (accounts[0]?.id ?? ''))
   const [fromId, setFromId] = useState(
     transaction?.type === 'transfer' ? transaction.accountId : (transaction?.accountId ?? accounts[0]?.id ?? '')

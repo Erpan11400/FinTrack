@@ -246,12 +246,19 @@ export default function LedgerPage() {
                             variant="ghost"
                             size="icon"
                             onClick={() => {
+                              const baseAmount =
+                                row.amountIn > 0
+                                  ? row.amountIn
+                                  : Math.max(0, row.amountOut - (row.fee || 0))
                               const txForEdit: Transaction = {
                                 id: row.id,
                                 date: row.date,
                                 type: backendTxTypeToFrontend(row.type),
-                                amount: row.amountIn > 0 ? row.amountIn : Math.max(0, row.amountOut - (row.fee || 0)),
-                                accountId: account.id,
+                                amount: baseAmount,
+                                rawExpression:
+                                  row.rawItem.raw_expression || String(baseAmount),
+                                accountId: row.rawItem.account_id || account.id,
+                                toAccountId: row.rawItem.destination_account_id || null,
                                 categoryId: row.rawItem.category?.id || null,
                                 fee: row.fee || 0,
                                 description: row.description,
