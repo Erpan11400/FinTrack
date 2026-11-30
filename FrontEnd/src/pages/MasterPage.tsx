@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { ArrowRight, Database, Download, FileSpreadsheet, Landmark, Pencil, Plus, RotateCcw, ShieldCheck, Tag, Tags, Trash2, TriangleAlert, Wallet, Zap } from 'lucide-react'
+import { ArrowRight, Download, FileSpreadsheet, Landmark, Pencil, Plus, RotateCcw, ShieldCheck, Tag, Tags, Trash2, TriangleAlert, Wallet, Zap } from 'lucide-react'
 import { Button } from '../components/ui/Button'
+import { Field, Input } from '../components/ui/Input'
 import { Modal } from '../components/ui/Modal'
+import { Select } from '../components/ui/Select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/Tabs'
 import { AccountModal } from '../components/master/AccountModal'
 import { CategoryModal } from '../components/master/CategoryModal'
@@ -14,7 +16,17 @@ import { cn, formatRp } from '../lib/utils'
 import type { Account, Category, Preset } from '../types'
 
 export default function MasterPage() {
-  const { categories, accounts, presets, exportJSON, resetToDemo, updateCategory, updateAccount, toggleAccountStatus, toggleCategoryStatus, deletePreset } = useFinance()
+  const {
+    categories,
+    accounts,
+    presets,
+    exportTransactionsCsv,
+    updateCategory,
+    updateAccount,
+    toggleAccountStatus,
+    toggleCategoryStatus,
+    deletePreset,
+  } = useFinance()
   const [catOpen, setCatOpen] = useState(false)
   const [accOpen, setAccOpen] = useState(false)
   const [presetOpen, setPresetOpen] = useState(false)
@@ -22,7 +34,40 @@ export default function MasterPage() {
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
   const [editingPreset, setEditingPreset] = useState<Preset | null>(null)
   const [deletingPreset, setDeletingPreset] = useState<{ id: string; title: string } | null>(null)
-  const [confirmResetOpen, setConfirmResetOpen] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
+  const [exportFilters, setExportFilters] = useState({
+    startDate: '',
+    endDate: '',
+    type: 'all',
+    accountId: 'all',
+  })
+
+  const handleResetExportFilters = () => {
+    setExportFilters({
+      startDate: '',
+      endDate: '',
+      type: 'all',
+      accountId: 'all',
+    })
+  }
+
+  const handleExportCsv = async () => {
+    if (isExporting) return
+    setIsExporting(true)
+    try {
+      await exportTransactionsCsv({
+        startDate: exportFilters.startDate || undefined,
+        endDate: exportFilters.endDate || undefined,
+        type: exportFilters.type && exportFilters.type !== 'all' ? exportFilters.type : undefined,
+        accountId:
+          exportFilters.accountId && exportFilters.accountId !== 'all'
+            ? exportFilters.accountId
+            : undefined,
+      })
+    } finally {
+      setIsExporting(false)
+    }
+  }
 
   return (
     <Tabs defaultValue="accounts" className="space-y-6">
@@ -34,8 +79,7 @@ export default function MasterPage() {
           <TabsTrigger value="categories"><Tags className="size-3.5" /> Master Kategori</TabsTrigger>
           <TabsTrigger value="presets"><Zap className="size-3.5" /> Master Preset</TabsTrigger>
           <TabsTrigger value="security"><ShieldCheck className="size-3.5" /> Keamanan & Kunci</TabsTrigger>
-          <TabsTrigger value="import"><FileSpreadsheet className="size-3.5" /> Import CSV/Excel</TabsTrigger>
-          <TabsTrigger value="backup"><Database className="size-3.5" /> Backup & Reset</TabsTrigger>
+          <TabsTrigger value="export-import"><FileSpreadsheet className="size-3.5" /> Export & Import CSV</TabsTrigger>
         </TabsList>
       </div>
 
@@ -286,27 +330,97 @@ export default function MasterPage() {
         <SecuritySettings />
       </TabsContent>
 
-      <TabsContent value="import">
-        <ImportPanel />
-      </TabsContent>
+      <TabsContent value="export-import" className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        {/* Kolom Kiri: Export Transaksi ke CSV */}
+        <div className="glass-panel w-full h-full space-y-5 rounded-2xl p-5 sm:p-6">
+          <div>
+            <h3 className="text-base font-bold text-white">Export Transaksi ke CSV</h3>
+            <p className="text-xs text-slate-400">
+              Unduh data mutasi transaksi dari server dalam format CSV dengan filter opsional (kosongkan filter untuk mengekspor seluruh transaksi)
+            </p>
+          </div>
 
-      <TabsContent value="backup" className="glass-panel max-w-xl space-y-6 rounded-2xl p-6">
-        <div>
-          <h3 className="text-base font-bold text-white">Cadangan Data (Backup / Restore)</h3>
-          <p className="text-xs text-slate-400">Seluruh data keuangan disimpan lokal pada browser (LocalStorage)</p>
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Tanggal Mulai" htmlFor="export-start-date">
+                <Input
+                  id="export-start-date"
+                  type="date"
+                  value={exportFilters.startDate}
+                  onChange={(e) =>
+                    setExportFilters((prev) => ({ ...prev, startDate: e.target.value }))
+                  }
+                />
+              </Field>
+              <Field label="Tanggal Akhir" htmlFor="export-end-date">
+                <Input
+                  id="export-end-date"
+                  type="date"
+                  value={exportFilters.endDate}
+                  onChange={(e) =>
+                    setExportFilters((prev) => ({ ...prev, endDate: e.target.value }))
+                  }
+                />
+              </Field>
+              <Field label="Tipe Transaksi" htmlFor="export-type">
+                <Select
+                  id="export-type"
+                  aria-label="Tipe Transaksi"
+                  value={exportFilters.type}
+                  onValueChange={(val) =>
+                    setExportFilters((prev) => ({ ...prev, type: val }))
+                  }
+                  options={[
+                    { value: 'all', label: 'Semua Tipe' },
+                    { value: 'income', label: 'Pemasukan (income)' },
+                    { value: 'expense', label: 'Pengeluaran (expense)' },
+                    { value: 'transfer', label: 'Transfer (transfer)' },
+                  ]}
+                />
+              </Field>
+              <Field label="Akun" htmlFor="export-account">
+                <Select
+                  id="export-account"
+                  aria-label="Akun"
+                  value={exportFilters.accountId}
+                  onValueChange={(val) =>
+                    setExportFilters((prev) => ({ ...prev, accountId: val }))
+                  }
+                  options={[
+                    { value: 'all', label: 'Semua Akun' },
+                    ...accounts.map((acc) => ({
+                      value: acc.id,
+                      label: `${acc.name} (${acc.type})`,
+                    })),
+                  ]}
+                />
+              </Field>
+            </div>
+
+            <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-start">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleResetExportFilters}
+                disabled={isExporting}
+              >
+                <RotateCcw className="size-3.5" /> Reset Filter
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleExportCsv}
+                disabled={isExporting}
+              >
+                <Download className="size-3.5" />
+                <span>{isExporting ? 'Mengekspor CSV...' : 'Export CSV'}</span>
+              </Button>
+            </div>
+          </div>
         </div>
-        <div className="space-y-3">
-          <Button variant="secondary" size="lg" onClick={exportJSON}>
-            <Download className="size-4 text-brand-400" /> Ekspor Seluruh Data Ke JSON File
-          </Button>
-          <Button
-            variant="danger"
-            size="lg"
-            onClick={() => setConfirmResetOpen(true)}
-          >
-            <RotateCcw className="size-4" /> Reset Ke Data Contoh Demo Awal
-          </Button>
-        </div>
+
+        {/* Kolom Kanan: Import Transaksi dari CSV */}
+        <ImportPanel />
       </TabsContent>
 
       <Modal
@@ -341,39 +455,6 @@ export default function MasterPage() {
               }}
             >
               <Trash2 className="size-3.5" /> Hapus Preset
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={confirmResetOpen}
-        onOpenChange={setConfirmResetOpen}
-        title={
-          <>
-            <TriangleAlert className="size-4 text-rose-400" />
-            <span>Konfirmasi Reset Data</span>
-          </>
-        }
-        description="Konfirmasi reset data aplikasi ke versi demo awal"
-      >
-        <div className="space-y-4 text-xs text-slate-300">
-          <p>
-            Apakah Anda yakin ingin mereset seluruh data lokal ke versi demo awal dan memuat ulang data dari server?
-          </p>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setConfirmResetOpen(false)}>
-              Batal
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => {
-                setConfirmResetOpen(false)
-                resetToDemo()
-              }}
-            >
-              <RotateCcw className="size-3.5" /> Ya, Reset Data
             </Button>
           </div>
         </div>

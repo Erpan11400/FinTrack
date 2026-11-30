@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Account, Category, FinanceData, Preset } from '../types'
 import { FinanceContext, type FinanceContextValue } from './FinanceContext'
-import { clearFinanceData, loadFinanceData, saveFinanceData } from '../lib/storage'
-import { createDefaultData } from '../lib/defaults'
+import { loadFinanceData, saveFinanceData } from '../lib/storage'
 import { calculateAccountBalances } from '../lib/finance'
-import { todayStr } from '../lib/utils'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
 import {
@@ -28,6 +26,10 @@ import {
   runPresetTransactionApi,
   updateTransactionApi,
 } from '../actions/Transaction'
+import {
+  exportTransactionsCsvApi,
+  importTransactionsCsvApi,
+} from '../actions/ExportImport'
 
 let idCounter = 0
 const uid = (prefix: string) => `${prefix}-${Date.now()}-${idCounter++}`
@@ -365,43 +367,53 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [data.accounts, toast],
   )
 
-  const exportJSON = useCallback(() => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `dompetku_backup_${todayStr()}.json`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    URL.revokeObjectURL(url)
-    toast('File Cadangan JSON Berhasil Di-download', 'success')
-  }, [data, toast])
+  const exportTransactionsCsv = useCallback<FinanceContextValue['exportTransactionsCsv']>(
+    async (filters) => {
+      try {
+        await exportTransactionsCsvApi(filters)
+        toast('Data transaksi berhasil diekspor ke CSV', 'success')
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal mengekspor data transaksi ke CSV'
+        toast(msg, 'error')
+      }
+    },
+    [toast],
+  )
 
-  const resetToDemo = useCallback(async () => {
-    clearFinanceData()
-    setData(createDefaultData())
-    try {
-      const [freshAccounts, freshCategories] = await Promise.all([
-        fetchAccounts(),
-        fetchCategories(),
-      ])
-      const [freshPresets, freshTxs] = await Promise.all([
-        fetchPresets(freshAccounts, freshCategories),
-        fetchRecentTransactions(freshAccounts, freshCategories),
-      ])
-      setData((d) => ({
-        ...d,
-        accounts: freshAccounts,
-        categories: freshCategories,
-        presets: freshPresets,
-        transactions: freshTxs,
-      }))
-    } catch {
-      // ignore
-    }
-    toast('Aplikasi berhasil di-reset ke data awal demo', 'info')
-  }, [toast])
+  const importTransactionsCsv = useCallback<FinanceContextValue['importTransactionsCsv']>(
+    async (file: File) => {
+      try {
+        const result = await importTransactionsCsvApi(file)
+        if (result.importedCount > 0) {
+          const freshTxs = await fetchRecentTransactions(data.accounts, data.categories)
+          setData((d) => ({ ...d, transactions: freshTxs }))
+        }
+
+        if (result.failedCount === 0 && result.importedCount > 0) {
+          toast(
+            `Berhasil mengimpor ${result.importedCount} dari ${result.totalRows} transaksi`,
+            'success',
+          )
+        } else if (result.importedCount > 0 && result.failedCount > 0) {
+          toast(
+            `${result.importedCount} transaksi berhasil diimpor, ${result.failedCount} baris gagal`,
+            'warning',
+          )
+        } else if (result.totalRows === 0) {
+          toast('File CSV tidak memiliki baris data transaksi', 'warning')
+        } else {
+          toast(`Gagal mengimpor ${result.failedCount} baris transaksi`, 'error')
+        }
+
+        return result
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Gagal mengimpor file CSV'
+        toast(msg, 'error')
+        return null
+      }
+    },
+    [data.accounts, data.categories, toast],
+  )
 
   const value: FinanceContextValue = {
     ...data,
@@ -420,8 +432,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     addAccount,
     updateAccount,
     toggleAccountStatus,
-    exportJSON,
-    resetToDemo,
+    exportTransactionsCsv,
+    importTransactionsCsv,
   }
 
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>

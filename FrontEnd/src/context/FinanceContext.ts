@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 import type { Account, Category, FinanceData, Preset, Transaction } from '../types'
+import type { ExportCsvFilters, ImportCsvResult } from '../actions/ExportImport'
 
 export interface FinanceContextValue extends FinanceData {
   balances: Record<string, number>
@@ -17,8 +18,8 @@ export interface FinanceContextValue extends FinanceData {
   addAccount: (a: Omit<Account, 'id'>) => void | Promise<void>
   updateAccount: (a: Account) => void | Promise<void>
   toggleAccountStatus?: (id: string, isActive: boolean) => void | Promise<void>
-  exportJSON: () => void
-  resetToDemo: () => void
+  exportTransactionsCsv: (filters?: ExportCsvFilters) => Promise<void>
+  importTransactionsCsv: (file: File) => Promise<ImportCsvResult | null>
 }
 
 export const FinanceContext = createContext<FinanceContextValue | null>(null)

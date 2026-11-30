@@ -5,6 +5,7 @@ import categoryRouter from '../services/category/categoryRoutes.js'
 import systemSettingRouter from '../services/systemSetting/systemSettingRoutes.js'
 import presetTransactionRouter from '../services/preset/presetTransactionRoutes.js'
 import summaryRouter from '../services/summary/summaryRoutes.js'
+import exportImportRouter from '../services/exportImport/exportImportRoutes.js'
 
 const router = Router()
 
@@ -22,5 +23,6 @@ router.use('/category', categoryRouter)
 router.use('/system', systemSettingRouter)
 router.use('/preset', presetTransactionRouter)
 router.use('/summary', summaryRouter)
+router.use('/exportImport', exportImportRouter)
 
 export default router
