@@ -3,9 +3,7 @@ import type { Account, Category, FinanceData, Preset, Transaction } from '../typ
 import type { ExportCsvFilters, ImportCsvResult } from '../actions/ExportImport'
 
 export interface FinanceContextValue extends FinanceData {
-  balances: Record<string, number>
   addTransaction: (tx: Omit<Transaction, 'id'>, saveAsPreset?: boolean) => void | Promise<void>
-  addTransactions: (txs: Omit<Transaction, 'id'>[]) => void | Promise<void>
   updateTransaction: (tx: Transaction) => void | Promise<void>
   deleteTransaction: (id: string) => void | Promise<void>
   runPreset: (preset: Preset) => void | Promise<void>

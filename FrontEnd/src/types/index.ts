@@ -17,7 +17,6 @@ export interface Category {
   id: string
   type: CategoryType
   name: string
-  subs?: string[]
   color: string
   active: boolean
 }
@@ -32,9 +31,7 @@ export interface Transaction {
   toAccountId?: string | null
   fee?: number
   categoryId?: string | null
-  subCategory?: string | null
   description: string
-  tags?: string
 }
 
 export interface Preset {
@@ -46,7 +43,6 @@ export interface Preset {
   accountId: string
   toAccountId?: string
   categoryId?: string
-  subCategory?: string
   type: TxType
   fee?: number
   description: string

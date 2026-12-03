@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { Account, Category, FinanceData, Preset } from '../types'
 import { FinanceContext, type FinanceContextValue } from './FinanceContext'
-import { loadFinanceData, saveFinanceData } from '../lib/storage'
-import { calculateAccountBalances } from '../lib/finance'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../hooks/useToast'
 import {
@@ -31,22 +29,15 @@ import {
   importTransactionsCsvApi,
 } from '../actions/ExportImport'
 
-let idCounter = 0
-const uid = (prefix: string) => `${prefix}-${Date.now()}-${idCounter++}`
-
 export function FinanceProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<FinanceData>(() => ({
-    ...loadFinanceData(),
+  const [data, setData] = useState<FinanceData>({
     accounts: [],
     categories: [],
     presets: [],
-  }))
+    transactions: [],
+  })
   const { isAuthenticated } = useAuth()
   const { toast } = useToast()
-
-  useEffect(() => {
-    saveFinanceData(data)
-  }, [data])
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -105,11 +96,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     }
   }, [isAuthenticated, toast])
 
-  const balances = useMemo(
-    () => calculateAccountBalances(data.accounts, data.transactions),
-    [data.accounts, data.transactions],
-  )
-
   const addTransaction = useCallback<FinanceContextValue['addTransaction']>(
     async (tx, saveAsPreset) => {
       try {
@@ -131,13 +117,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     },
     [data.accounts, data.categories, data.presets, toast],
   )
-
-  const addTransactions = useCallback<FinanceContextValue['addTransactions']>((txs) => {
-    setData((d) => ({
-      ...d,
-      transactions: [...txs.map((t) => ({ ...t, id: uid('imp') })), ...d.transactions],
-    }))
-  }, [])
 
   const updateTransaction = useCallback<FinanceContextValue['updateTransaction']>(
     async (tx) => {
@@ -417,9 +396,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const value: FinanceContextValue = {
     ...data,
-    balances,
     addTransaction,
-    addTransactions,
     updateTransaction,
     deleteTransaction,
     runPreset,
